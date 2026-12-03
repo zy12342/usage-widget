@@ -25,6 +25,15 @@ A **DeepSeek Harness sidebar widget** for **account balance, usage and spending*
 
 ![badge](icon.svg)
 
+## What's new in 1.1.0
+
+- **Session tracker** — press **Start**, use DSH, press **End**, and read **recharge** and **spend** totals for that period. The ledger is computed locally from balance samples (every 60 s while DSH is open); there is no consumption API, so history before the first sample cannot be backfilled.
+- **Peak / off-peak countdown** — the badge now shows how long remains until the next switch (`空闲 · 剩2:30`).
+- **More compact panel** — about 8 rows instead of 13; the current-model row and the sync-time line are gone, and the usage / Models & pricing links moved to the footer.
+- **No API key or login token** — balance comes from DSH's own account service; the ledger stays on this machine.
+
+中文一句话版：**新增「本次统计」（开始 / 结束，记累计充值 + 累计消费）**；**高峰 / 空闲徽章旁显示剩余时间**；**弹窗更紧凑（约 13 行 → 8 行，去掉模型行和同步时间行）**；**不需要 API key / 登录 token，数据只存本机**。
+
 ## Screenshots
 
 ![Screenshot: sidebar balance badge](assets/screenshots/badge.png)
