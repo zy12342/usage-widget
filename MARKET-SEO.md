@@ -2,6 +2,13 @@
 
 > 2026-12-04 整理。面向两个入口：**DSH 内置市场搜索**（词法匹配，看目录 description）和**外部 AI**（看 GitHub README / npm / 索引站）。
 
+## 0. 状态（2026-12-04）
+
+- ✅ npm 已发布 **1.1.0**（tag `v1.1.0` → Actions 成功）；
+- ✅ GitHub About 描述与 Topics 已设置；
+- ✅ 市场 PR **#20913** 已创建（`awesome-dsh-plugin/awesome-dsh-plugin`，mergeable，2 files），等合并后 `plugins.json` 刷新生效；
+- ⏳ 合并后用本文第 6 节的词在 DSH 市场搜索验证。
+
 ## 1. 市场搜索怎么算（实测 `dshmarket` 代码）
 
 字段权重：`name` / `npm` 700 · `owner` 400 · 当前语言 description **280** · 另一语言 description 240 · category 180。
