@@ -23,7 +23,7 @@ A **DeepSeek Harness sidebar widget** for **account balance, usage and spending*
 > off, please be patient; issues and suggestions are welcome. The gemstone tiers
 > are there so checking the balance feels a little more VIP.
 
-![badge](icon.svg)
+![badge](https://raw.githubusercontent.com/zy12342/usage-widget/main/icon.svg)
 
 ## What's new in 1.1.0
 
@@ -36,9 +36,9 @@ A **DeepSeek Harness sidebar widget** for **account balance, usage and spending*
 
 ## Screenshots
 
-![Screenshot: sidebar balance badge](assets/screenshots/badge.png)
+![Screenshot: sidebar balance badge](https://raw.githubusercontent.com/zy12342/usage-widget/main/assets/screenshots/badge.png)
 
-![Screenshot: balance card with session tracker](assets/screenshots/card.png)
+![Screenshot: balance card with session tracker](https://raw.githubusercontent.com/zy12342/usage-widget/main/assets/screenshots/card.png)
 
 > The icon uses the DeepSeek Harness brand whale mark (a Harness plugin borrowing the Harness brand artwork).
 
