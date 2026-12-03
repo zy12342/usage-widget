@@ -4,7 +4,7 @@
 
 ## 0. 状态（2026-12-04）
 
-- ✅ npm 已发布 **1.1.0**（tag `v1.1.0` → Actions 成功）；
+- ✅ npm 已发布 **1.1.1**（1.1.0 功能 + 1.1.1 纯文档；tag `v1.1.0` / `v1.1.1` → Actions 成功）；
 - ✅ GitHub About 描述与 Topics 已设置；
 - ✅ 市场 PR **#20913** 已创建（`awesome-dsh-plugin/awesome-dsh-plugin`，mergeable，2 files），等合并后 `plugins.json` 刷新生效；
 - ⏳ 合并后用本文第 6 节的词在 DSH 市场搜索验证。
