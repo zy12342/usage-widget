@@ -2,8 +2,8 @@
  * usage-widget — Web Client half.
  *
  * Account badge for the sidebar foot: shows the signed-in balance (or a dash),
- * and a popover with balance, bonus credit, current model and the platform
- * usage shortcut. Balance tiers render with gemstone textures:
+ * and a popover with balance, bonus credit, a local session tracker and the
+ * platform usage shortcut. Balance tiers render with gemstone textures:
  *   low = ruby, 10–29.99 = amber/citrine, 30–99.99 = jade, >=100 = metallic gold.
  *
  * Why this is not a context widget anymore: the committed conversation UI
@@ -27,8 +27,9 @@ window.__ModuleLoader__.load({
     const DEFAULT_USAGE_URL = 'https://platform.deepseek.com/usage';
 
     let state = {
-      modelSelection: undefined,
       balance: undefined,
+      ledger: undefined,
+      sessionFx: 0,
       pricing: undefined,
       now: Date.now(),
       usageUrl: DEFAULT_USAGE_URL,
@@ -119,6 +120,24 @@ window.__ModuleLoader__.load({
         result.bonus = formatWallets(result.bonusWallets);
       }
       return result;
+    }
+
+    function formatLedgerMoney(currency, value) {
+      const n = Number(value);
+      if (!Number.isFinite(n) || n === 0) return null;
+      return currencySymbol(currency) + formatAmount(n);
+    }
+
+    function formatLedgerTime(ms) {
+      const n = Number(ms);
+      if (!Number.isFinite(n) || n <= 0) return '';
+      try {
+        const d = new Date(n);
+        const pad = (value) => String(value).padStart(2, '0');
+        return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+      } catch (_) {
+        return '';
+      }
     }
 
     /** Pick the wallet whose amount drives the texture (CNY, then USD, then the first). */
@@ -215,11 +234,6 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function modelLabel(selection) {
-      if (!selection) return null;
-      return (selection.lastUsed && selection.lastUsed.model) || (selection.next && selection.next.model) || null;
-    }
-
     // ------------------------------------------------------- pricing period
     // Official rule (Beijing time): peak = Mon-Fri 09:00-12:00 and
     // 14:00-18:00, excluding Chinese public holidays; everything else is
@@ -286,13 +300,16 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function formatSyncedAt(ms) {
-      if (!ms) return '';
-      try {
-        return new Intl.DateTimeFormat(undefined, { month: '2-digit', day: '2-digit' }).format(new Date(ms));
-      } catch (_) {
-        return '';
-      }
+    /** 距下次计费切换的剩余时间：<1m / 0:45 / 2:30（时钟式，比 2h30m 更短）。 */
+    function formatRemaining(ms) {
+      const total = Number(ms);
+      if (!Number.isFinite(total) || total <= 0) return '';
+      if (total < 60000) return '<1m';
+      const minutes = Math.ceil(total / 60000);
+      if (minutes < 60) return '0:' + String(minutes).padStart(2, '0');
+      const hours = Math.floor(minutes / 60);
+      const rest = minutes % 60;
+      return hours + ':' + String(rest).padStart(2, '0');
     }
 
     // --------------------------------------------------------------- shared
@@ -348,6 +365,7 @@ window.__ModuleLoader__.load({
 .dsh-usage-period {
   display:inline-flex; align-items:center; gap:4px; height:18px; padding:0 6px; border-radius:999px;
   font-size:10px; font-weight:650; line-height:1; white-space:nowrap; border:1px solid transparent;
+  position:relative; top:2px;
 }
 .dsh-usage-period i, .dsh-usage-period-value i {
   width:5px; height:5px; border-radius:50%; background:currentColor; flex:none;
@@ -372,6 +390,11 @@ window.__ModuleLoader__.load({
 .dsh-usage-period-value { display:inline-flex; align-items:center; gap:5px; }
 .dsh-usage-period-value.peak i { background:#f59e0b; }
 .dsh-usage-period-value.off i { background:#10b981; }
+.dsh-usage-period-rem {
+  margin-left: 3px; font-size: 9.5px; font-weight: 650; letter-spacing: .3px;
+  opacity: .72; font-variant-numeric: tabular-nums;
+}
+.dsh-usage-period-rem::before { content: '·'; margin-right: 3px; opacity: .7; }
 .dsh-usage-sync {
   display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px;
   font-size:10px; color:var(--dsw-alias-label-tertiary, inherit);
@@ -430,7 +453,7 @@ window.__ModuleLoader__.load({
 }
 .dsh-usage-card {
   position: fixed; z-index: 80; width: 232px;
-  padding: 13px 14px; border-radius: 14px;
+  padding: 11px 13px; border-radius: 14px;
   background: color-mix(in srgb, var(--dsw-alias-bg-overlay, Canvas) 88%, transparent);
   border: 1px solid var(--dsw-alias-border-l1, color-mix(in srgb, currentColor 14%, transparent));
   box-shadow: 0 18px 48px rgba(0,0,0,.24), 0 2px 8px rgba(0,0,0,.12);
@@ -445,13 +468,26 @@ window.__ModuleLoader__.load({
 .dsh-usage-backdrop { position: fixed; inset: 0; z-index: 79; background: transparent; }
 .dsh-usage-title { font-weight: 650; font-size: 13px; color: var(--dsw-alias-label-primary, inherit); letter-spacing: .2px; }
 .dsh-usage-caption { margin-top: 10px; font-size: 11px; color: var(--dsw-alias-label-tertiary, inherit); }
-.dsh-usage-balance { margin-top: 1px; font-weight: 700; font-size: 23px; font-variant-numeric: tabular-nums; letter-spacing: .2px; }
-.dsh-usage-warn { margin-top: 4px; font-size: 11px; color: var(--dsw-alias-state-error-primary, #ef4444); }
-.dsh-usage-sep { height: 1px; background: var(--dsw-alias-border-l1, color-mix(in srgb, currentColor 12%, transparent)); margin: 10px 0; }
+.dsh-usage-balance { margin-top: 2px; font-weight: 700; font-size: 20px; font-variant-numeric: tabular-nums; letter-spacing: .2px; }
+.dsh-usage-warn { margin-top: 3px; font-size: 10.5px; color: var(--dsw-alias-state-error-primary, #ef4444); }
+.dsh-usage-sep { height: 1px; background: var(--dsw-alias-border-l1, color-mix(in srgb, currentColor 12%, transparent)); margin: 8px 0; }
 .dsh-usage-row { display: flex; justify-content: space-between; gap: 10px; color: var(--dsw-alias-label-secondary, inherit); }
-.dsh-usage-row + .dsh-usage-row { margin-top: 5px; }
+.dsh-usage-row + .dsh-usage-row { margin-top: 3px; }
 .dsh-usage-row b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-primary, inherit); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsh-usage-empty { color: var(--dsw-alias-label-tertiary, inherit); font-weight: 400; }
+.dsh-usage-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dsh-usage-meta { margin-top: 4px; display: flex; gap: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10.5px; color: var(--dsw-alias-label-tertiary, inherit); }
+.dsh-usage-meta b { font-weight: 600; color: var(--dsw-alias-label-secondary, inherit); }
+.dsh-usage-sessioncap { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 0; }
+.dsh-usage-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin-top: 4px; }
+.dsh-usage-cell { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.dsh-usage-cell span { font-size: 10px; color: var(--dsw-alias-label-tertiary, inherit); }
+.dsh-usage-cell b { font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-primary, inherit); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dsh-usage-tiny { font-size: 10px; color: var(--dsw-alias-label-tertiary, inherit); white-space: nowrap; }
+.dsh-usage-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dsh-usage-foot .dsh-usage-link { padding: 0; margin: 0; white-space: nowrap; }
+.dsh-usage-foot .dsh-usage-link + .dsh-usage-link { font-size: 10px; color: var(--dsw-alias-label-secondary, inherit); }
+.dsh-usage-foot .dsh-usage-link + .dsh-usage-link:hover { color: var(--dsw-alias-brand-primary, inherit); }
 .dsh-usage-link {
   display: inline-block; color: var(--dsw-alias-brand-primary, inherit); text-decoration: none; cursor: pointer;
   border-radius: 6px; padding: 2px 4px; margin: -2px -4px;
@@ -461,18 +497,20 @@ window.__ModuleLoader__.load({
   opacity: .85;
   background: color-mix(in srgb, var(--dsw-alias-brand-primary, currentColor) 12%, transparent);
 }
+.dsh-usage-actions { display: flex; gap: 6px; margin-top: 6px; }
+.dsh-usage-action { flex: 1; font: inherit; font-size: 11px; line-height: 1.6; padding: 3px 0; border-radius: 6px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); background: transparent; color: inherit; cursor: pointer; }
+.dsh-usage-action:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.dsh-usage-action.primary { color: var(--dsw-alias-brand-primary, inherit); border-color: currentColor; }
+.dsh-usage-session { border-radius: 8px; }
+@keyframes dsh-usage-action-pop {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--dsw-alias-brand-primary, currentColor) 45%, transparent); }
+  40% { transform: scale(1.05); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary, currentColor) 30%, transparent); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+}
+.dsh-usage-action.dsh-usage-action-fx { animation: dsh-usage-action-pop .7s ease-out; }
 `;
 
     // ------------------------------------------------------------- parts
-    function UsageCollector(props) {
-      const useProjection = props && props.useProjection;
-      const modelSelection = useProjection ? useProjection('modelSelection') : undefined;
-      React.useEffect(() => {
-        setState({ modelSelection });
-      }, [modelSelection]);
-      return null;
-    }
-
     function UsageBadge(props) {
       const snapshot = useStore();
       const parsed = parseBalance(snapshot.balance);
@@ -484,7 +522,10 @@ window.__ModuleLoader__.load({
       const next = period ? nextPricingChange(snapshot.pricing, nowDate) : null;
       const periodLabel = period ? t(period.kind === 'peak' ? 'peak' : 'offPeak') : '';
       const periodShort = period ? t(period.kind === 'peak' ? 'peakShort' : 'offPeakShort') : '';
-      const nextLabel = next ? t('nextChange') + ' ' + formatShanghaiClock(next.at) : '';
+      const nextLabel = next
+        ? t('nextChange') + ' ' + formatShanghaiClock(next.at) + ' · ' + t(next.kind === 'peak' ? 'peakShort' : 'offPeakShort')
+        : '';
+      const remaining = next ? formatRemaining(next.at.getTime() - nowDate.getTime()) : '';
       const title = [parsed.normal ? t('balance') + ' ' + parsed.normal : t('balance'), periodLabel, nextLabel].filter(Boolean).join(' · ');
       return h(
         'div',
@@ -547,6 +588,7 @@ window.__ModuleLoader__.load({
                 },
                 h('i'),
                 periodShort,
+                remaining ? h('span', { className: 'dsh-usage-period-rem' }, t('remPrefix') + remaining) : null,
               )
             : null,
         ),
@@ -560,12 +602,43 @@ window.__ModuleLoader__.load({
       const parsed = parseBalance(snapshot.balance);
       const tier = balanceTier(parsed.wallets);
       const gem = gemClass(tier);
-      const model = modelLabel(snapshot.modelSelection);
       const nowDate = new Date(snapshot.now || Date.now());
       const period = pricingPeriod(snapshot.pricing, nowDate);
       const next = period ? nextPricingChange(snapshot.pricing, nowDate) : null;
       const periodLabel = period ? t(period.kind === 'peak' ? 'peak' : 'offPeak') : '';
       const periodShort = period ? t(period.kind === 'peak' ? 'peakShort' : 'offPeakShort') : '';
+      const remaining = next ? formatRemaining(next.at.getTime() - nowDate.getTime()) : '';
+      const ledger = snapshot.ledger;
+      const session = ledger && ledger.session;
+      const sessionFx = snapshot.sessionFx || 0;
+      const sessionAction = (action) => {
+        if (typeof fetch !== 'function') return;
+        fetch('/usage-widget/api/' + action, { method: 'POST' })
+          .then((response) => (response.ok ? response.json() : null))
+          .then((data) => {
+            if (data && data.ok !== false) {
+              setState({ ledger: data, sessionFx: Date.now() });
+              setTimeout(() => setState({ sessionFx: 0 }), 900);
+            }
+          })
+          .catch(() => {});
+      };
+      const sessionCurrency = (session && session.currency) || 'CNY';
+      const sessionRechargeText = session
+        ? session.pending
+          ? '…'
+          : formatLedgerMoney(sessionCurrency, session.recharge)
+            ? '+' + formatLedgerMoney(sessionCurrency, session.recharge)
+            : '—'
+        : '—';
+      const sessionSpendText = session
+        ? session.pending
+          ? '…'
+          : formatLedgerMoney(sessionCurrency, session.spend)
+            ? '-' + formatLedgerMoney(sessionCurrency, session.spend)
+            : '—'
+        : '—';
+      const sessionStartedText = session ? formatLedgerTime(session.startedAt) : '';
       const anchor = snapshot.anchor;
       let cardStyle;
       if (anchor) {
@@ -588,70 +661,111 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'dsh-usage-card', style: cardStyle, role: 'dialog', 'aria-label': t('title') },
-          h('div', { className: 'dsh-usage-title' }, t('title')),
-          h('div', { className: 'dsh-usage-caption' }, t('balance')),
+          h(
+            'div',
+            { className: 'dsh-usage-head' },
+            h('div', { className: 'dsh-usage-title' }, t('title')),
+            period
+              ? h(
+                  'span',
+                  {
+                    className: 'dsh-usage-period ' + (period.kind === 'peak' ? 'peak' : 'off'),
+                    title: periodLabel + (next ? ' · ' + t('nextChange') + ' ' + formatShanghaiClock(next.at) + ' · ' + t(next.kind === 'peak' ? 'peakShort' : 'offPeakShort') : ''),
+                  },
+                  h('i'),
+                  periodShort,
+                  remaining ? h('span', { className: 'dsh-usage-period-rem' }, t('remPrefix') + remaining) : null,
+                )
+              : null,
+          ),
           h('div', { className: 'dsh-usage-balance ' + gem }, parsed.normal || '—'),
           tier === 'low' ? h('div', { className: 'dsh-usage-warn' }, '⚠ ' + t('lowBalance')) : null,
-          h('div', { className: 'dsh-usage-sep' }),
           h(
             'div',
-            { className: 'dsh-usage-row' },
-            h('span', null, t('bonus')),
+            { className: 'dsh-usage-meta' },
+            h('span', null, t('bonus') + ' '),
             h('b', { className: parsed.bonus ? '' : 'dsh-usage-empty' }, parsed.bonus || '—'),
           ),
-          h(
-            'div',
-            { className: 'dsh-usage-row' },
-            h('span', null, t('model')),
-            h('b', { className: model ? '' : 'dsh-usage-empty' }, model || '—'),
-          ),
-          period
-            ? h(
-                'div',
-                { className: 'dsh-usage-row' },
-                h('span', null, t('pricingPeriod')),
-                h('b', { className: 'dsh-usage-period-value ' + (period.kind === 'peak' ? 'peak' : 'off') }, h('i'), periodLabel),
-              )
-            : null,
-          next
-            ? h(
-                'div',
-                { className: 'dsh-usage-row' },
-                h('span', null, t('nextChange')),
-                h('b', null, formatShanghaiClock(next.at) + ' · ' + t(next.kind === 'peak' ? 'peakShort' : 'offPeakShort')),
-              )
-            : null,
           h('div', { className: 'dsh-usage-sep' }),
           h(
-            'a',
-            {
-              className: 'dsh-usage-link',
-              href: safeExternalUrl(snapshot.usageUrl) || DEFAULT_USAGE_URL,
-              target: '_blank',
-              rel: 'noopener noreferrer',
-            },
-            t('platformUsage') + ' ›',
-          ),
-          snapshot.pricing
-            ? h(
+            'div',
+            { className: 'dsh-usage-session' },
+            h(
+              'div',
+              { className: 'dsh-usage-caption dsh-usage-sessioncap' },
+              h('span', null, t('sessionTitle')),
+              session ? h('span', { className: 'dsh-usage-tiny' }, t('sessionStarted') + ' ' + sessionStartedText) : null,
+            ),
+            h(
+              'div',
+              { className: 'dsh-usage-grid' },
+              h(
                 'div',
-                { className: 'dsh-usage-sync' },
-                h(
-                  'span',
-                  null,
-                  t('officialSync') +
-                    (formatSyncedAt(snapshot.pricing.fetchedAt) ? ' · ' + formatSyncedAt(snapshot.pricing.fetchedAt) : '') +
-                    (snapshot.pricing.stale ? ' · ' + t('stalePricing') : ''),
+                { className: 'dsh-usage-cell' },
+                h('span', null, t('sessionRecharge')),
+                h('b', { className: session && (session.pending || session.recharge) ? '' : 'dsh-usage-empty' }, sessionRechargeText),
+              ),
+              h(
+                'div',
+                { className: 'dsh-usage-cell' },
+                h('span', null, t('sessionSpend')),
+                h('b', { className: session && (session.pending || session.spend) ? '' : 'dsh-usage-empty' }, sessionSpendText),
+              ),
+            ),
+          ),
+          h(
+            'div',
+            { className: 'dsh-usage-actions' },
+            session && session.active
+              ? h(
+                  'button',
+                  {
+                    key: 'end-' + sessionFx,
+                    className: 'dsh-usage-action' + (sessionFx ? ' dsh-usage-action-fx' : ''),
+                    type: 'button',
+                    onClick: () => sessionAction('session-end'),
+                  },
+                  t('sessionStop'),
+                )
+              : h(
+                  'button',
+                  {
+                    key: 'start-' + sessionFx,
+                    className: 'dsh-usage-action primary' + (sessionFx ? ' dsh-usage-action-fx' : ''),
+                    type: 'button',
+                    onClick: () => sessionAction('session-start'),
+                  },
+                  t('sessionStart'),
                 ),
-                snapshot.pricing.source
-                  ? h(
-                      'a',
-                      { href: safeExternalUrl(snapshot.pricing.source) || undefined, target: '_blank', rel: 'noopener noreferrer' },
-                      t('pricingDoc') + ' ›',
-                    )
-                  : null,
-              )
-            : null,
+          ),
+          h('div', { className: 'dsh-usage-sep' }),
+          h(
+            'div',
+            { className: 'dsh-usage-foot' },
+            h(
+              'a',
+              {
+                className: 'dsh-usage-link',
+                href: safeExternalUrl(snapshot.usageUrl) || DEFAULT_USAGE_URL,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+              },
+              t('platformUsage') + ' ›',
+            ),
+            snapshot.pricing
+              ? h(
+                  'a',
+                  {
+                    className: 'dsh-usage-link',
+                    href: safeExternalUrl(snapshot.pricing.source) || undefined,
+                    target: '_blank',
+                    rel: 'noopener noreferrer',
+                    title: t('pricingDoc') + ' ›',
+                  },
+                  t('pricingDoc') + ' ›',
+                )
+              : null,
+          ),
         ),
       );
     }
@@ -687,35 +801,43 @@ window.__ModuleLoader__.load({
                 title: 'Account',
                 balance: 'Balance',
                 bonus: 'Bonus credit',
-                model: 'Model',
                 lowBalance: 'Low balance',
                 pricingPeriod: 'Pricing period',
                 nextChange: 'Next change',
-                officialSync: 'Official pricing synced',
                 pricingDoc: 'Models & pricing',
-                stalePricing: 'stale data',
                 peak: 'Peak hours',
                 offPeak: 'Off-peak hours',
                 peakShort: 'Peak',
                 offPeakShort: 'Off-peak',
+                remPrefix: 'in ',
                 platformUsage: 'Platform usage',
+                sessionTitle: 'This session',
+                sessionStart: 'Start',
+                sessionStop: 'End',
+                sessionStarted: 'Started at',
+                sessionRecharge: 'Recharge',
+                sessionSpend: 'Spend',
               },
               zh: {
                 title: '账户',
                 balance: '余额',
                 bonus: '赠送额度',
-                model: '模型',
                 lowBalance: '余额偏低',
                 pricingPeriod: '计费时段',
                 nextChange: '下次切换',
-                officialSync: '官方价格同步',
                 pricingDoc: '模型 & 价格',
-                stalePricing: '旧数据',
                 peak: '高峰时段',
                 offPeak: '空闲时段',
                 peakShort: '高峰',
                 offPeakShort: '空闲',
+                remPrefix: '剩',
                 platformUsage: '平台用量',
+                sessionTitle: '本次统计',
+                sessionStart: '开始',
+                sessionStop: '结束',
+                sessionStarted: '开始时间',
+                sessionRecharge: '累计充值',
+                sessionSpend: '累计消费',
               },
             }),
             'usage-widget: locale',
@@ -736,6 +858,54 @@ window.__ModuleLoader__.load({
       }
 
       let refreshAccount = () => {};
+
+      // Local balance ledger: a sample per successful balance refresh; the host
+      // aggregates samples into recharge / spend windows (stored as JSONL under
+      // $DSH_HOME/usage-widget, never uploaded).
+      let postSample = () => {};
+      try {
+        const loadLedger = () => {
+          if (typeof fetch !== 'function') return;
+          fetch('/usage-widget/api/balance-history?days=31', { headers: { accept: 'application/json' } })
+            .then((response) => (response.ok ? response.json() : null))
+            .then((data) => {
+              if (data && data.ok !== false) setState({ ledger: data });
+            })
+            .catch(() => {});
+        };
+        postSample = (value) => {
+          try {
+            const parsedBalance = parseBalance(value);
+            if (!parsedBalance.wallets.length) return;
+            const bonusMap = new Map(parsedBalance.bonusWallets.map((wallet) => [wallet.currency, wallet.amount]));
+            const wallets = parsedBalance.wallets.map((wallet) => ({
+              currency: wallet.currency,
+              total: wallet.amount,
+              bonus: bonusMap.get(wallet.currency) || 0,
+            }));
+            fetch('/usage-widget/api/balance-sample', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ t: Date.now(), wallets }),
+            })
+              .then((response) => (response.ok ? response.json() : null))
+              .then((data) => {
+                if (data && data.ok !== false) setState({ ledger: data });
+              })
+              .catch(() => {});
+          } catch (_) {
+            /* sampling is best-effort and must never break the widget */
+          }
+        };
+        loadLedger();
+        ctx.effect(() => {
+          const id = setInterval(loadLedger, 5 * 60 * 1000);
+          return () => clearInterval(id);
+        }, 'usage-widget: ledger poll');
+      } catch (error) {
+        warn('ledger', error);
+      }
+
 
       // Balance is optional: a missing remote service must never fail activation.
       try {
@@ -761,7 +931,10 @@ window.__ModuleLoader__.load({
             timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60,
           };
           Promise.resolve(account.getBalance(meta)).then(
-            (result) => setState({ balance: result && result.ok ? result.value : undefined }),
+            (result) => {
+              setState({ balance: result && result.ok ? result.value : undefined });
+              if (result && result.ok) postSample(result.value);
+            },
             () => setState({ balance: undefined }),
           );
           if (typeof account.getState === 'function') {
@@ -824,7 +997,6 @@ window.__ModuleLoader__.load({
       };
 
       const badgeInject = () => ({ t, refresh: () => refreshAccount() });
-      register('conversation.composer.dock', { id: 'usage-widget-collector', order: 50 }, UsageCollector);
       register('sidebar.footer.action', { id: 'usage-widget', order: -2, label: () => t('title'), locale: 'usage-widget', inject: badgeInject }, UsageBadge);
       register('shell.overlay', { id: 'usage-widget-panel', order: 20, inject: () => ({ t }) }, UsagePanel);
     }

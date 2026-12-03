@@ -1,8 +1,8 @@
 {
   "name": "@mark.zy/usage-widget",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "type": "module",
-  "description": "A personal-share quick balance viewer for DeepSeek Harness — balance, bonus credit, current model and the official peak/off-peak pricing period, with ruby/amber/jade/gold gemstone tiers for a VIP feel. Shared as-is — please be patient if something is off.",
+  "description": "A sidebar balance and usage widget for DeepSeek Harness — account balance, bonus credit, official peak/off-peak pricing period, and a local recharge / spend tracker with manual start-end sessions; ruby/amber/jade/gold gemstone tiers. Shared as-is — please be patient if something is off.",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -10,6 +10,17 @@
     "account",
     "balance",
     "bonus",
+    "usage",
+    "quota",
+    "billing",
+    "recharge",
+    "top-up",
+    "spend",
+    "cost",
+    "tracker",
+    "account-balance",
+    "pricing",
+    "peak-hours",
     "sidebar",
     "widget",
     "ui"
@@ -37,6 +48,7 @@
   },
   "files": [
     "index.js",
+    "ledger.js",
     "client.js",
     "cordis.patch.yml",
     "CHANGELOG.md",

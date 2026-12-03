@@ -1,12 +1,18 @@
 /**
  * Host half of the usage-widget bundle.
  *
- * Owns the official pricing-period feed: fetches DeepSeek's public Models &
- * Pricing page, parses the peak/off-peak windows, and caches a holiday calendar
- * used by the client to decide whether "now" is peak or off-peak in Beijing
- * time. The client only talks to this local route; it never contacts the docs
- * or holiday site directly.
+ * Owns two local-only pieces of state:
+ *   1) the official pricing-period feed: fetches DeepSeek's public Models &
+ *      Pricing page, parses the peak/off-peak windows, and caches a holiday
+ *      calendar used by the client to decide whether "now" is peak or off-peak;
+ *   2) the balance ledger: the client samples `remote.account.getBalance()`
+ *      every 60s and posts it here; samples are appended to a local JSONL file
+ *      (no upload) and reduced to recharge/spend/bonus events by diffing.
+ *      DeepSeek has no public consumption API, so this is the only way to get
+ *      account-level recharge/spend numbers without a platform session token.
  */
+import { createLedger } from './ledger.js'
+
 export const inject = ['webServer']
 
 const PRICING_URL_ZH = 'https://api-docs.deepseek.com/zh-cn/quick_start/pricing/'
@@ -37,6 +43,8 @@ const FALLBACK = {
 
 let state = { ...FALLBACK }
 
+const ledger = createLedger()
+
 function jsonResponse(res, status, value) {
   try {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -44,6 +52,31 @@ function jsonResponse(res, status, value) {
   } catch (_) {
     /* ignore */
   }
+}
+
+/** 读请求体（只给余额样本用，限 64KB）。 */
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0
+    const chunks = []
+    req.on('data', (chunk) => {
+      size += chunk.length
+      if (size > 64 * 1024) {
+        reject(new Error('body too large'))
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'))
+      } catch (error) {
+        reject(error)
+      }
+    })
+    req.on('error', reject)
+  })
 }
 
 function htmlToText(html) {
@@ -222,6 +255,33 @@ export function apply(ctx) {
               const url = new URL(req.url || '/', 'http://usage-widget.internal')
               if (url.pathname.endsWith('/pricing') && req.method === 'GET') {
                 jsonResponse(res, 200, { ...state, timeZone: TIME_ZONE })
+                return
+              }
+              if (url.pathname.endsWith('/balance-sample') && req.method === 'POST') {
+                let body
+                try {
+                  body = await readJsonBody(req)
+                } catch (error) {
+                  jsonResponse(res, 400, { ok: false, error: 'bad body' })
+                  return
+                }
+                ledger.append({ t: body && body.t, wallets: body && body.wallets })
+                jsonResponse(res, 200, ledger.aggregates(31))
+                return
+              }
+              if (url.pathname.endsWith('/balance-history') && req.method === 'GET') {
+                const days = Number(url.searchParams.get('days')) || 31
+                jsonResponse(res, 200, ledger.aggregates(days))
+                return
+              }
+              if (url.pathname.endsWith('/session-start') && req.method === 'POST') {
+                ledger.startSession()
+                jsonResponse(res, 200, ledger.aggregates(31))
+                return
+              }
+              if (url.pathname.endsWith('/session-end') && req.method === 'POST') {
+                ledger.endSession()
+                jsonResponse(res, 200, ledger.aggregates(31))
                 return
               }
               jsonResponse(res, 404, { ok: false, error: 'not found' })
