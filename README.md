@@ -51,7 +51,7 @@ A **DeepSeek Harness sidebar widget** for **account balance, usage and spending*
 - **Session tracking** — press **Start** to clear the previous record and begin accumulating two totals from the current balance baseline: **recharge** and **spend**. Press **End** to stop and keep the result; pressing **Start** again clears it. The block shows the session start time only (no "now" clock); a brief glow on the button confirms a successful Start/End, and balance refreshes never animate.
 - **Pricing period** — the sidebar badge shows `高峰` (peak) or `空闲` (off-peak) in Beijing time plus the **remaining time until the next switch**: `空闲 · 剩2:30` / `高峰 · 剩0:45` (the `剩` prefix marks it as a countdown, not a clock time), following the official Models & Pricing rules. The host syncs the official page **daily by default** (hourly retry on failure) and falls back to built-in rules; the panel no longer shows the sync time. Peak hours are Mon–Fri 09:00–12:00 / 14:00–18:00 Beijing time, excluding Chinese public holidays; weekends and holidays are off-peak. Hovering shows the exact switch time and target period.
 - **Theme-aware** — colors follow the active DSH theme; readable in light and dark modes.
-- **Safe by design** — every optional service is error-isolated; a failure shows a dash instead of blocking DSH.
+- **Safe by design** — every optional service is error-isolated; a failure shows a dash instead of blocking DSH. The host routes also reject cross-site browser requests (`Sec-Fetch-Site` / `Origin`), so other web pages cannot change the local session or ledger.
 
 ## Balance textures
 

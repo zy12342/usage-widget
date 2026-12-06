@@ -79,6 +79,28 @@ function readJsonBody(req) {
   })
 }
 
+/**
+ * These routes are served by DSH's own web server. Only the DSH Web UI (same
+ * origin) may call them; a webpage open in the browser must not be able to
+ * mutate the local ledger or session state. Browsers set Sec-Fetch-Site and
+ * Origin themselves, and JS cannot forge either one.
+ */
+function isSameOriginRequest(req) {
+  try {
+    const site = req.headers['sec-fetch-site']
+    if (site && site !== 'same-origin') return false
+    const origin = req.headers.origin
+    if (origin) {
+      const host = req.headers.host
+      if (!host || origin === 'null') return false
+      if (new URL(origin).host !== host) return false
+    }
+    return true
+  } catch (_) {
+    return false
+  }
+}
+
 function htmlToText(html) {
   return String(html || '')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
@@ -253,6 +275,10 @@ export function apply(ctx) {
           handler: async (req, res) => {
             try {
               const url = new URL(req.url || '/', 'http://usage-widget.internal')
+              if (!isSameOriginRequest(req)) {
+                jsonResponse(res, 403, { ok: false, error: 'forbidden' })
+                return
+              }
               if (url.pathname.endsWith('/pricing') && req.method === 'GET') {
                 jsonResponse(res, 200, { ...state, timeZone: TIME_ZONE })
                 return

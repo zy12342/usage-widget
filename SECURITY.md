@@ -24,6 +24,10 @@ The plugin does **not** read API keys, tokens, passwords, cookies, local storage
 - Balance data is fetched by DSH's own client services, not by this plugin.
 - The only outbound navigation is the "Platform usage" link. It is rendered only when it is a plain `http:`/`https:` URL, and it opens with `rel="noopener noreferrer"`.
 
+## Web routes
+
+- `/usage-widget/api/*` is served by DSH's local web server. The handler rejects cross-site browser requests with `Sec-Fetch-Site` / `Origin` checks (HTTP 403), so a page open in the browser cannot append fake balance samples or start/end the local session tracker.
+
 ## Storage
 
 - **No** `localStorage`, `sessionStorage`, cookies, IndexedDB or browser files.
